@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../google_config.dart';
 import '../l10n.dart';
@@ -54,6 +55,7 @@ class AppState extends ChangeNotifier {
           ? Company.fromMap(data)
           : null;
       companyLoaded = true;
+      if (company != null) _logoMigration();
       synced = !s.metadata.hasPendingWrites && !s.metadata.isFromCache;
       notifyListeners();
     }, onError: (_) {
@@ -78,6 +80,23 @@ class AppState extends ChangeNotifier {
       invoices = s.docs.map(Invoice.fromDoc).toList();
       notifyListeners();
     });
+  }
+
+  bool _migChecked = false;
+
+  /// مرة واحدة على الجهاز: يمسح أي شعار قديم عشان يظهر شعار Vertex3D الافتراضي.
+  Future<void> _logoMigration() async {
+    if (_migChecked) return;
+    _migChecked = true;
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (p.getBool('logo_default_v1') == true) return;
+      await p.setBool('logo_default_v1', true);
+      final c = company;
+      if (c != null && c.logoBase64.isNotEmpty) {
+        saveCompany(c.copyWith(logoBase64: ''));
+      }
+    } catch (_) {}
   }
 
   // ---------------------------------------------------------------- Auth

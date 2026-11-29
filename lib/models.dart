@@ -3,6 +3,11 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// الشعار الافتراضي (Vertex3D) بيتحمّل من assets وقت التشغيل.
+class DefaultLogo {
+  static Uint8List? bytes;
+}
+
 double toD(dynamic v) => v is num ? v.toDouble() : (double.tryParse('$v') ?? 0);
 
 /// يحوّل الأرقام العربية و"," إلى رقم عادي.
@@ -46,7 +51,7 @@ class Company {
 
   Uint8List? _bytes;
   Uint8List? get logoBytes {
-    if (logoBase64.isEmpty) return null;
+    if (logoBase64.isEmpty) return DefaultLogo.bytes;
     try {
       return _bytes ??= base64Decode(logoBase64);
     } catch (_) {
