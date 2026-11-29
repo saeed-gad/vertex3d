@@ -14,14 +14,32 @@ class Shell extends StatefulWidget {
   State<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> {
+class _ShellState extends State<Shell> with WidgetsBindingObserver {
+  DateTime _lastCheck = DateTime.now();
   int _i = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance
         .addPostFrameCallback((_) => checkUpdateSilently(context));
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // عند الرجوع للتطبيق: افحص التحديث بحد أقصى مرة كل 6 ساعات
+    if (state == AppLifecycleState.resumed &&
+        DateTime.now().difference(_lastCheck).inHours >= 6) {
+      _lastCheck = DateTime.now();
+      checkUpdateSilently(context);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   void goTo(int i) => setState(() => _i = i);
