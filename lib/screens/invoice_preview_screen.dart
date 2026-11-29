@@ -77,7 +77,13 @@ class InvoicePreviewScreen extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  CompanyLogo(co, size: 56),
+                  if (co.logoBytes != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 130, maxHeight: 56),
+                      child: Image.memory(co.logoBytes!, fit: BoxFit.contain),
+                    )
+                  else
+                    CompanyLogo(co, size: 56),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

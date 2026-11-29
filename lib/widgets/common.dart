@@ -66,7 +66,9 @@ class CompanyLogo extends StatelessWidget {
         height: size,
         color: cs.surfaceContainerHigh,
         child: bytes != null
-            ? Image.memory(bytes, fit: BoxFit.cover)
+            ? Padding(
+                padding: EdgeInsets.all(size * .06),
+                child: Image.memory(bytes, fit: BoxFit.contain))
             : Icon(Icons.business, size: size * .5, color: cs.primary),
       ),
     );

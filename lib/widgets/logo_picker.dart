@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -8,10 +9,20 @@ import 'common.dart';
 
 /// يختار صورة من المعرض ويصغّرها ويرجّعها base64 (تتخزن مع بيانات الشركة).
 Future<String?> pickLogoBase64() async {
-  final x = await ImagePicker().pickImage(
-      source: ImageSource.gallery, maxWidth: 400, maxHeight: 400, imageQuality: 85);
+  final x = await ImagePicker().pickImage(source: ImageSource.gallery);
   if (x == null) return null;
   final bytes = await x.readAsBytes();
+  // نصغّر لو الصورة كبيرة ونحفظها PNG عشان الشفافية (الخلفية) تفضل زي ما هي
+  try {
+    var codec = await ui.instantiateImageCodec(bytes);
+    var frame = await codec.getNextFrame();
+    if (frame.image.width > 700) {
+      codec = await ui.instantiateImageCodec(bytes, targetWidth: 700);
+      frame = await codec.getNextFrame();
+    }
+    final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    if (data != null) return base64Encode(data.buffer.asUint8List());
+  } catch (_) {}
   return base64Encode(bytes);
 }
 
