@@ -13,6 +13,7 @@ class _ItemCtl {
   final qty = TextEditingController(text: '1');
   final price = TextEditingController();
   final disc = TextEditingController(text: '0');
+  final focus = FocusNode();
   _ItemCtl([InvoiceItem? i]) {
     if (i != null) {
       desc.text = i.description;
@@ -28,6 +29,7 @@ class _ItemCtl {
     qty.dispose();
     price.dispose();
     disc.dispose();
+    focus.dispose();
   }
 }
 
@@ -45,6 +47,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   final _items = <_ItemCtl>[];
   final _discount = TextEditingController(text: '0');
   final _taxRate = TextEditingController();
+  bool _discPercent = false;
   final _paid = TextEditingController(text: '0');
   final _notes = TextEditingController();
 
@@ -63,6 +66,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       _items.addAll(e.items.map((i) => _ItemCtl(i)));
       _discount.text = fmtNum(e.discount).replaceAll(',', '');
       _taxRate.text = fmtNum(e.taxRate);
+      _discPercent = e.discountIsPercent;
       _paid.text = fmtNum(e.paidAmount).replaceAll(',', '');
       _notes.text = e.notes;
     } else {
@@ -88,8 +92,13 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   }
 
   double get _subtotal => _items.fold(0, (s, i) => s + i.total);
+  double get _discountAmt => (_discPercent
+          ? _subtotal * parseNum(_discount.text) / 100
+          : parseNum(_discount.text))
+      .clamp(0, _subtotal)
+      .toDouble();
   double get _taxable =>
-      (_subtotal - parseNum(_discount.text)).clamp(0, double.infinity);
+      (_subtotal - _discountAmt).clamp(0, double.infinity);
   double get _tax => _taxable * parseNum(_taxRate.text) / 100;
   double get _total => _taxable + _tax;
   double get _paidAmt => parseNum(_paid.text).clamp(0, _total).toDouble();
@@ -127,6 +136,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       toast(context, tr('addAnItem'));
       return;
     }
+    app.rememberProducts(items);
     final e = widget.existing;
     String status;
     if (draft) {
@@ -145,6 +155,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       dueDate: _due,
       items: items,
       discount: parseNum(_discount.text),
+      discountIsPercent: _discPercent,
       taxRate: parseNum(_taxRate.text),
       notes: _notes.text.trim(),
       status: status,
@@ -172,6 +183,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       dueDate: inv.dueDate,
                       items: inv.items,
                       discount: inv.discount,
+                      discountIsPercent: inv.discountIsPercent,
                       taxRate: inv.taxRate,
                       notes: inv.notes,
                       status: inv.status,
@@ -281,8 +293,20 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(child: Text(tr('discount'))),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                  segments: [
+                    ButtonSegment(value: false, label: Text(currencySymbol(cur))),
+                    const ButtonSegment(value: true, label: Text('%')),
+                  ],
+                  selected: {_discPercent},
+                  onSelectionChanged: (v) =>
+                      setState(() => _discPercent = v.first),
+                ),
+                const SizedBox(width: 8),
                 SizedBox(
-                  width: 110,
+                  width: 90,
                   child: TextField(
                     controller: _discount,
                     keyboardType:
@@ -292,6 +316,17 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   ),
                 ),
               ]),
+              if (_discPercent && _discountAmt > 0)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('- ${money(_discountAmt, cur)}',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                  ),
+                ),
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(child: Text(tr('taxRate'))),
@@ -409,10 +444,58 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       child: Column(children: [
         Row(children: [
           Expanded(
-            child: TextField(
-              controller: it.desc,
-              decoration: InputDecoration(
-                  hintText: tr('description'), fillColor: cs.surface),
+            child: RawAutocomplete<Product>(
+              textEditingController: it.desc,
+              focusNode: it.focus,
+              displayStringForOption: (p) => p.name,
+              optionsBuilder: (v) {
+                final q = v.text.trim().toLowerCase();
+                final list = context
+                    .read<AppState>()
+                    .products
+                    .where((p) => q.isEmpty || p.name.toLowerCase().contains(q))
+                    .toList();
+                if (list.length == 1 && list.first.name.toLowerCase() == q) {
+                  return const <Product>[];
+                }
+                return list.take(8);
+              },
+              onSelected: (p) => setState(() {
+                it.price.text = fmtNum(p.price).replaceAll(',', '');
+                if (it.qty.text.trim().isEmpty) it.qty.text = '1';
+              }),
+              fieldViewBuilder: (ctx, ctrl, focus, onSubmit) => TextField(
+                controller: ctrl,
+                focusNode: focus,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                    hintText: tr('description'), fillColor: cs.surface),
+              ),
+              optionsViewBuilder: (ctx, onSelected, options) => Align(
+                alignment: AlignmentDirectional.topStart,
+                child: Material(
+                  elevation: 4,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ConstrainedBox(
+                    constraints:
+                        const BoxConstraints(maxWidth: 320, maxHeight: 240),
+                    child: ListView(
+                      padding: EdgeInsets.zero,
+                      shrinkWrap: true,
+                      children: [
+                        for (final p in options)
+                          ListTile(
+                            dense: true,
+                            title: Text(p.name),
+                            trailing: Text(money(p.price, cur),
+                                style: const TextStyle(fontWeight: FontWeight.w700)),
+                            onTap: () => onSelected(p),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
           IconButton(

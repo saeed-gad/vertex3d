@@ -147,7 +147,10 @@ class PdfService {
         );
 
     final totalsRows = <pw.TableRow>[
-      if (inv.discount > 0) totalRow(tr('discount'), '- ${m(inv.discount)}'),
+      if (inv.discountAmount > 0)
+        totalRow(
+            '${tr('discount')}${inv.discountIsPercent ? ' (${fmtNum(inv.discount)}%)' : ''}',
+            '- ${m(inv.discountAmount)}'),
       totalRow(tr('untaxed'), m(inv.taxable)),
       totalRow(tr('vatAt', [fmtNum(inv.taxRate), m(inv.taxable)]), m(inv.tax),
           shade: true),

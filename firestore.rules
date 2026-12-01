@@ -28,13 +28,21 @@ service cloud.firestore {
         && request.resource.data.get('name', '').size() <= 200;
     }
 
+    // الأصناف والأسعار
+    match /users/{uid}/products/{id} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['name','price'])
+        && request.resource.data.get('name', '').size() <= 200;
+    }
+
     // الفواتير
     match /users/{uid}/invoices/{id} {
       allow read, delete: if owner(uid);
       allow create, update: if owner(uid)
         && request.resource.data.keys().hasOnly([
           'number','clientId','clientName','clientPhone','clientAddress','date',
-          'dueDate','items','discount','taxRate','notes','status','paidAmount',
+          'dueDate','items','discount','discountIsPercent','taxRate','notes','status','paidAmount',
           'paidDate','total','createdAt'])
         && request.resource.data.get('items', []).size() <= 300
         && request.resource.data.get('notes', '').size() <= 5000;

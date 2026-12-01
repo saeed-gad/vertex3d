@@ -25,9 +25,10 @@ class AppState extends ChangeNotifier {
   bool companyLoaded = false;
   List<Client> clients = [];
   List<Invoice> invoices = [];
+  List<Product> products = [];
   bool synced = true;
 
-  StreamSubscription? _authSub, _companySub, _clientsSub, _invoicesSub;
+  StreamSubscription? _authSub, _companySub, _clientsSub, _invoicesSub, _productsSub;
 
   AppState() {
     _authSub = _auth.authStateChanges().listen(_onUser);
@@ -40,12 +41,14 @@ class AppState extends ChangeNotifier {
     _companySub?.cancel();
     _clientsSub?.cancel();
     _invoicesSub?.cancel();
+    _productsSub?.cancel();
     user = u;
     authReady = true;
     company = null;
     companyLoaded = false;
     clients = [];
     invoices = [];
+    products = [];
     notifyListeners();
     if (u == null) return;
 
@@ -69,6 +72,15 @@ class AppState extends ChangeNotifier {
         .snapshots()
         .listen((s) {
       clients = s.docs.map(Client.fromDoc).toList();
+      notifyListeners();
+    });
+
+    _productsSub = _userDoc
+        .collection('products')
+        .orderBy('name')
+        .snapshots()
+        .listen((s) {
+      products = s.docs.map(Product.fromDoc).toList();
       notifyListeners();
     });
 
@@ -207,6 +219,32 @@ class AppState extends ChangeNotifier {
     return ref.id;
   }
 
+  // ------------------------------------------------------------ الأصناف
+
+  void saveProduct(Product p) {
+    final col = _userDoc.collection('products');
+    final ref = p.id.isEmpty ? col.doc() : col.doc(p.id);
+    ref.set(p.toMap()).catchError((_) {});
+  }
+
+  void deleteProduct(String id) =>
+      _userDoc.collection('products').doc(id).delete().catchError((_) {});
+
+  /// أي صنف جديد في الفاتورة بيتسجل بسعره (لو الاسم موجود قبل كده ما بنغيّرش سعره).
+  void rememberProducts(Iterable<InvoiceItem> items) {
+    final known = products.map((p) => p.name.trim().toLowerCase()).toSet();
+    for (final i in items) {
+      final name = i.description.trim();
+      final k = name.toLowerCase();
+      if (k.isEmpty || known.contains(k)) continue;
+      known.add(k);
+      _userDoc
+          .collection('products')
+          .doc()
+          .set({'name': name, 'price': i.price}).catchError((_) {});
+    }
+  }
+
   void setInvoiceStatus(String id, String status) => _userDoc
       .collection('invoices')
       .doc(id)
@@ -260,6 +298,7 @@ class AppState extends ChangeNotifier {
     _companySub?.cancel();
     _clientsSub?.cancel();
     _invoicesSub?.cancel();
+    _productsSub?.cancel();
     super.dispose();
   }
 }

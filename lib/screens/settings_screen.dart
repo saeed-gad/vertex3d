@@ -9,6 +9,7 @@ import '../widgets/common.dart';
 import '../widgets/logo_picker.dart';
 import '../widgets/update_card.dart';
 import '../services/app_lock.dart';
+import 'products_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -156,6 +157,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _field(tr('commercialReg'), _reg, type: TextInputType.number, ltr: true),
               _field(tr('taxNumber'), _tax, type: TextInputType.number, ltr: true),
             ]),
+          ),
+
+          _title(tr('products')),
+          SectionCard(
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.inventory_2_outlined),
+              title: Text(tr('products'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(tr('productsSub'), style: const TextStyle(fontSize: 12)),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const ProductsScreen())),
+            ),
           ),
 
           _title(tr('defaults')),

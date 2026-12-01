@@ -168,7 +168,9 @@ class InvoicePreviewScreen extends StatelessWidget {
                   ),
                 const SizedBox(height: 12),
                 kv(tr('subtotal'), money(i.subtotal, cur)),
-                if (i.discount > 0) kv(tr('discount'), '- ${money(i.discount, cur)}'),
+                if (i.discountAmount > 0)
+                  kv('${tr('discount')}${i.discountIsPercent ? ' (${fmtNum(i.discount)}%)' : ''}',
+                      '- ${money(i.discountAmount, cur)}'),
                 kv('${tr('tax')} (${fmtNum(i.taxRate)}%)', money(i.tax, cur)),
                 const Divider(height: 20),
                 Row(children: [

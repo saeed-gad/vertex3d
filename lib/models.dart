@@ -194,6 +194,19 @@ class InvoiceItem {
       };
 }
 
+class Product {
+  final String id;
+  final String name;
+  final double price;
+  Product({this.id = '', required this.name, this.price = 0});
+
+  factory Product.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data() ?? {};
+    return Product(id: d.id, name: m['name'] ?? '', price: toD(m['price']));
+  }
+  Map<String, dynamic> toMap() => {'name': name, 'price': price};
+}
+
 enum DisplayStatus { draft, pending, paid, overdue }
 
 class Invoice {
@@ -202,6 +215,7 @@ class Invoice {
   final DateTime date, dueDate;
   final List<InvoiceItem> items;
   final double discount, taxRate;
+  final bool discountIsPercent; // true = نسبة %, false = مبلغ
   final String notes;
   final String status; // draft | pending | paid
   final double paidAmount;
@@ -219,6 +233,7 @@ class Invoice {
     required this.dueDate,
     required this.items,
     this.discount = 0,
+    this.discountIsPercent = false,
     this.taxRate = 0,
     this.notes = '',
     this.status = 'draft',
@@ -228,7 +243,12 @@ class Invoice {
   }) : createdAt = createdAt ?? DateTime.now();
 
   double get subtotal => items.fold(0, (s, i) => s + i.total);
-  double get taxable => (subtotal - discount).clamp(0, double.infinity);
+  /// قيمة الخصم بالمبلغ (محسوبة من النسبة لو الخصم نسبة)
+  double get discountAmount =>
+      (discountIsPercent ? subtotal * discount / 100 : discount)
+          .clamp(0, subtotal)
+          .toDouble();
+  double get taxable => (subtotal - discountAmount).clamp(0, double.infinity);
   double get tax => taxable * taxRate / 100;
   double get total => taxable + tax;
 
@@ -263,6 +283,7 @@ class Invoice {
           .map((e) => InvoiceItem.fromMap(Map<String, dynamic>.from(e)))
           .toList(),
       discount: toD(m['discount']),
+      discountIsPercent: m['discountIsPercent'] ?? false,
       taxRate: toD(m['taxRate']),
       notes: m['notes'] ?? '',
       status: m['status'] ?? 'draft',
@@ -282,6 +303,7 @@ class Invoice {
         'dueDate': Timestamp.fromDate(dueDate),
         'items': items.map((e) => e.toMap()).toList(),
         'discount': discount,
+        'discountIsPercent': discountIsPercent,
         'taxRate': taxRate,
         'notes': notes,
         'status': status,
@@ -302,6 +324,7 @@ class Invoice {
         dueDate: dueDate,
         items: items,
         discount: discount,
+        discountIsPercent: discountIsPercent,
         taxRate: taxRate,
         notes: notes,
         status: status ?? this.status,
