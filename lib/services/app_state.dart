@@ -275,6 +275,19 @@ class AppState extends ChangeNotifier {
         done ? inv.dueDate : addMonths(date, 1), date);
   }
 
+  /// تعديل مبلغ/تاريخ دفعة موجودة.
+  void editPayment(Invoice inv, int index, double amount, DateTime date) {
+    final old = inv.payments[index].amount;
+    final room = inv.total - (inv.paidEff - old);
+    final amt = amount > room ? room : amount;
+    if (amt <= 0) return;
+    final pays = [...inv.payments]..[index] = Payment(amt, date);
+    final paid = (inv.paidEff - old + amt).clamp(0, inv.total).toDouble();
+    final last = pays.map((e) => e.date).reduce((a, b) => a.isAfter(b) ? a : b);
+    final done = inv.total > 0 && paid >= inv.total - 0.005;
+    _writePayments(inv, pays, paid, done ? inv.dueDate : addMonths(last, 1), last);
+  }
+
   void removePayment(Invoice inv, int index) {
     final pays = [...inv.payments]..removeAt(index);
     final removed = inv.payments[index].amount;

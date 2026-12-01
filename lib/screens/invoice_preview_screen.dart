@@ -194,9 +194,22 @@ class InvoicePreviewScreen extends StatelessWidget {
                     for (var n = 0; n < i.payments.length; n++)
                       Row(children: [
                         Expanded(
-                            child: Text(
-                                '${tr('payN', ['${n + 1}'])} · ${fmtDate(i.payments[n].date)}',
-                                style: TextStyle(color: cs.onSurfaceVariant))),
+                            child: InkWell(
+                          onTap: () => _payDialog(context, app, i, cur, edit: n),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Row(children: [
+                              Icon(Icons.edit_calendar,
+                                  size: 16, color: cs.primary),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                  child: Text(
+                                      '${tr('payN', ['${n + 1}'])} · ${fmtDate(i.payments[n].date)}',
+                                      style: TextStyle(
+                                          color: cs.onSurfaceVariant))),
+                            ]),
+                          ),
+                        )),
                         Text(money(i.payments[n].amount, cur),
                             style: const TextStyle(fontWeight: FontWeight.w600)),
                         IconButton(
@@ -292,15 +305,19 @@ class InvoicePreviewScreen extends StatelessWidget {
 }
 
 Future<void> _payDialog(
-    BuildContext context, AppState app, Invoice i, String cur) async {
-  final ctl = TextEditingController(text: fmtNum(i.due).replaceAll(',', ''));
-  var date = DateTime.now();
+    BuildContext context, AppState app, Invoice i, String cur,
+    {int? edit}) async {
+  final old = edit == null ? 0.0 : i.payments[edit].amount;
+  final maxAmt = i.due + old;
+  final ctl = TextEditingController(
+      text: fmtNum(edit == null ? i.due : old).replaceAll(',', ''));
+  var date = edit == null ? DateTime.now() : i.payments[edit].date;
   await showDialog(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) {
-        final amt = parseNum(ctl.text).clamp(0, i.due).toDouble();
-        final rest = i.due - amt;
+        final amt = parseNum(ctl.text).clamp(0, maxAmt).toDouble();
+        final rest = maxAmt - amt;
         return AlertDialog(
           title: Text(tr('addPayment')),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -348,7 +365,9 @@ Future<void> _payDialog(
               onPressed: amt <= 0
                   ? null
                   : () {
-                      app.addPayment(i, amt, date);
+                      edit == null
+                          ? app.addPayment(i, amt, date)
+                          : app.editPayment(i, edit, amt, date);
                       Navigator.pop(ctx);
                     },
               child: Text(tr('save')),
