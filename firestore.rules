@@ -43,7 +43,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'number','clientId','clientName','clientPhone','clientAddress','date',
           'dueDate','items','discount','discountIsPercent','taxRate','notes','status','paidAmount',
-          'paidDate','total','createdAt'])
+          'paidDate','payments','total','createdAt'])
+        && request.resource.data.get('payments', []).size() <= 200
         && request.resource.data.get('items', []).size() <= 300
         && request.resource.data.get('notes', '').size() <= 5000;
     }

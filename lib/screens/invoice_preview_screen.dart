@@ -188,9 +188,30 @@ class InvoicePreviewScreen extends StatelessWidget {
                 ]),
                 if (i.paidEff > 0) ...[
                   const SizedBox(height: 8),
+                  if (i.payments.isNotEmpty) ...[
+                    Text(tr('payments'),
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    for (var n = 0; n < i.payments.length; n++)
+                      Row(children: [
+                        Expanded(
+                            child: Text(
+                                '${tr('payN', ['${n + 1}'])} · ${fmtDate(i.payments[n].date)}',
+                                style: TextStyle(color: cs.onSurfaceVariant))),
+                        Text(money(i.payments[n].amount, cur),
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () => app.removePayment(i, n),
+                        ),
+                      ]),
+                    const Divider(height: 12),
+                  ],
                   kv(tr('paidAmount'), money(i.paidEff, cur)),
                   kv(tr('amountDue'), money(i.due, cur)),
                 ],
+                if (st != DisplayStatus.paid && st != DisplayStatus.draft && i.paidEff > 0)
+                  kv(tr('nextDue'), fmtDate(i.dueDate)),
                 if (i.notes.trim().isNotEmpty) ...[
                   const SizedBox(height: 16),
                   Container(
@@ -244,14 +265,11 @@ class InvoicePreviewScreen extends StatelessWidget {
                     backgroundColor: st == DisplayStatus.paid
                         ? cs.outline
                         : const Color(0xFF006C49)),
-                onPressed: st == DisplayStatus.paid
+                onPressed: st == DisplayStatus.paid || st == DisplayStatus.draft
                     ? null
-                    : () {
-                        app.markPaid(i);
-                        toast(context, tr('saved'));
-                      },
-                icon: const Icon(Icons.done_all),
-                label: Text(tr('markPaid')),
+                    : () => _payDialog(context, app, i, cur),
+                icon: const Icon(Icons.payments_outlined),
+                label: Text(tr('addPayment')),
               ),
             ),
             const SizedBox(width: 10),
@@ -271,4 +289,74 @@ class InvoicePreviewScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> _payDialog(
+    BuildContext context, AppState app, Invoice i, String cur) async {
+  final ctl = TextEditingController(text: fmtNum(i.due).replaceAll(',', ''));
+  var date = DateTime.now();
+  await showDialog(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, set) {
+        final amt = parseNum(ctl.text).clamp(0, i.due).toDouble();
+        final rest = i.due - amt;
+        return AlertDialog(
+          title: Text(tr('addPayment')),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: ctl,
+              autofocus: true,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('paymentAmount')),
+              onChanged: (_) => set(() {}),
+            ),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: Text(tr('paymentDate'))),
+              TextButton.icon(
+                icon: const Icon(Icons.event, size: 18),
+                label: Text(fmtDate(date)),
+                onPressed: () async {
+                  final d = await showDatePicker(
+                    context: ctx,
+                    initialDate: date,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime(2100),
+                  );
+                  if (d != null) set(() => date = d);
+                },
+              ),
+            ]),
+            Row(children: [
+              Expanded(child: Text(tr('amountDueShort'))),
+              Text(money(rest, cur),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+            if (rest > 0.005 && amt > 0)
+              Row(children: [
+                Expanded(child: Text(tr('nextDue'))),
+                Text(fmtDate(addMonths(date, 1)),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: Text(tr('cancel'))),
+            FilledButton(
+              onPressed: amt <= 0
+                  ? null
+                  : () {
+                      app.addPayment(i, amt, date);
+                      Navigator.pop(ctx);
+                    },
+              child: Text(tr('save')),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  ctl.dispose();
 }

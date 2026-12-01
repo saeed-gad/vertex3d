@@ -250,15 +250,39 @@ class AppState extends ChangeNotifier {
       .doc(id)
       .update({'status': status}).catchError((_) {});
 
-  /// تحديد الفاتورة كمدفوعة بالكامل (المدفوع = الإجمالي، التاريخ = الآن)
-  void markPaid(Invoice inv) => _userDoc
-      .collection('invoices')
-      .doc(inv.id)
-      .update({
-        'status': 'paid',
-        'paidAmount': inv.total,
-        'paidDate': Timestamp.now(),
-      }).catchError((_) {});
+  /// تحديد الفاتورة كمدفوعة بالكامل = دفعة بالمتبقي.
+  void markPaid(Invoice inv) => addPayment(inv, inv.due, DateTime.now());
+
+  void _writePayments(Invoice inv, List<Payment> pays, double paid,
+      DateTime dueDate, DateTime? paidDate) {
+    final done = inv.total > 0 && paid >= inv.total - 0.005;
+    _userDoc.collection('invoices').doc(inv.id).update({
+      'payments': pays.map((e) => e.toMap()).toList(),
+      'paidAmount': paid,
+      'paidDate': paidDate == null ? null : Timestamp.fromDate(paidDate),
+      'dueDate': Timestamp.fromDate(dueDate),
+      'status': done ? 'paid' : 'pending',
+    }).catchError((_) {});
+  }
+
+  /// تسجيل دفعة: لو لسه فيه باقي، الاستحقاق التالي = نفس يوم الدفع الشهر الجاي.
+  void addPayment(Invoice inv, double amount, DateTime date) {
+    if (amount <= 0) return;
+    final amt = amount > inv.due ? inv.due : amount;
+    final paid = (inv.paidEff + amt).clamp(0, inv.total).toDouble();
+    final done = inv.total > 0 && paid >= inv.total - 0.005;
+    _writePayments(inv, [...inv.payments, Payment(amt, date)], paid,
+        done ? inv.dueDate : addMonths(date, 1), date);
+  }
+
+  void removePayment(Invoice inv, int index) {
+    final pays = [...inv.payments]..removeAt(index);
+    final removed = inv.payments[index].amount;
+    final paid = (inv.paidEff - removed).clamp(0, inv.total).toDouble();
+    final last = pays.isEmpty ? null : pays.last.date;
+    _writePayments(inv, pays, paid,
+        last == null ? inv.dueDate : addMonths(last, 1), last);
+  }
 
   void deleteInvoice(String id) =>
       _userDoc.collection('invoices').doc(id).delete().catchError((_) {});

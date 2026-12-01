@@ -55,6 +55,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   final _taxRate = TextEditingController();
   bool _discPercent = false;
   final _paid = TextEditingController(text: '0');
+  DateTime _payDate = DateTime.now();
   final _notes = TextEditingController();
 
   bool get _editing => widget.existing != null;
@@ -107,7 +108,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       (_subtotal - _discountAmt).clamp(0, double.infinity);
   double get _tax => _taxable * parseNum(_taxRate.text) / 100;
   double get _total => _taxable + _tax;
-  double get _paidAmt => parseNum(_paid.text).clamp(0, _total).toDouble();
+  double get _paidAmt => _editing
+      ? widget.existing!.paidEff.clamp(0, _total).toDouble()
+      : parseNum(_paid.text).clamp(0, _total).toDouble();
 
   Future<void> _pickDate(bool due) async {
     final d = await showDatePicker(
@@ -149,7 +152,12 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       status = 'draft';
     } else {
       status = (e != null && e.status == 'paid') ? 'paid' : 'pending';
+      if (_total > 0 && _paidAmt >= _total - 0.005 && (e != null || _paidAmt > 0)) {
+        status = 'paid';
+      }
     }
+    final newPay = e == null && !draft && _paidAmt > 0;
+    final partial = newPay && _paidAmt < _total - 0.005;
     final inv = Invoice(
       id: e?.id ?? '',
       number: _number,
@@ -158,7 +166,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       clientPhone: client.fullPhone.isEmpty ? '' : '+${client.fullPhone}',
       clientAddress: client.address,
       date: _date,
-      dueDate: _due,
+      dueDate: partial ? addMonths(_payDate, 1) : _due,
       items: items,
       discount: parseNum(_discount.text),
       discountIsPercent: _discPercent,
@@ -166,7 +174,10 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       notes: _notes.text.trim(),
       status: status,
       paidAmount: _paidAmt,
-      paidDate: _paidAmt > 0 ? (e?.paidDate ?? DateTime.now()) : null,
+      paidDate: e != null ? e.paidDate : (newPay ? _payDate : null),
+      payments: e != null
+          ? e.payments
+          : (newPay ? [Payment(_paidAmt, _payDate)] : const []),
       createdAt: e?.createdAt,
     );
     final id = app.saveInvoice(inv, isNew: !_editing);
@@ -362,21 +373,46 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                         color: cs.primary)),
               ]),
               const SizedBox(height: 12),
-              Row(children: [
-                Expanded(child: Text(tr('paidAmount'))),
-                SizedBox(
-                  width: 130,
-                  child: TextField(
-                    controller: _paid,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    textAlign: TextAlign.center,
-                    onChanged: (_) => setState(() {}),
+              if (_editing)
+                _line(tr('paidAmount'), money(_paidAmt, cur))
+              else ...[
+                Row(children: [
+                  Expanded(child: Text(tr('downPayment'))),
+                  SizedBox(
+                    width: 130,
+                    child: TextField(
+                      controller: _paid,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      textAlign: TextAlign.center,
+                      onChanged: (_) => setState(() {}),
+                    ),
                   ),
-                ),
-              ]),
+                ]),
+                if (_paidAmt > 0) ...[
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(child: Text(tr('paymentDate'))),
+                    TextButton.icon(
+                      icon: const Icon(Icons.event, size: 18),
+                      label: Text(fmtDate(_payDate)),
+                      onPressed: () async {
+                        final d = await showDatePicker(
+                          context: context,
+                          initialDate: _payDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (d != null) setState(() => _payDate = d);
+                      },
+                    ),
+                  ]),
+                  if (_paidAmt < _total - 0.005)
+                    _line(tr('nextDue'), fmtDate(addMonths(_payDate, 1))),
+                ],
+              ],
               const SizedBox(height: 10),
-              _line(tr('amountDueShort'), money(_total - _paidAmt, cur)),
+              _line(tr('amountDueShort'), money((_total - _paidAmt).clamp(0, double.infinity).toDouble(), cur)),
             ]),
           ),
           const SizedBox(height: 14),

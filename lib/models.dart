@@ -221,6 +221,26 @@ class Product {
 
 enum DisplayStatus { draft, pending, paid, overdue }
 
+/// نفس اليوم في الشهر التالي (لو الشهر أقصر ياخد آخر يوم فيه).
+DateTime addMonths(DateTime d, int n) {
+  final m0 = d.month - 1 + n;
+  final y = d.year + m0 ~/ 12;
+  final m = m0 % 12 + 1;
+  final last = DateTime(y, m + 1, 0).day;
+  return DateTime(y, m, d.day > last ? last : d.day);
+}
+
+class Payment {
+  final double amount;
+  final DateTime date;
+  const Payment(this.amount, this.date);
+  Map<String, dynamic> toMap() =>
+      {'amount': amount, 'date': Timestamp.fromDate(date)};
+  factory Payment.fromMap(Map<String, dynamic> m) => Payment(
+      toD(m['amount']),
+      m['date'] is Timestamp ? (m['date'] as Timestamp).toDate() : DateTime.now());
+}
+
 class Invoice {
   final String id, number;
   final String clientId, clientName, clientPhone, clientAddress;
@@ -232,6 +252,7 @@ class Invoice {
   final String status; // draft | pending | paid
   final double paidAmount;
   final DateTime? paidDate;
+  final List<Payment> payments;
   final DateTime createdAt;
 
   Invoice({
@@ -251,6 +272,7 @@ class Invoice {
     this.status = 'draft',
     this.paidAmount = 0,
     this.paidDate,
+    this.payments = const [],
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -301,6 +323,9 @@ class Invoice {
       status: m['status'] ?? 'draft',
       paidAmount: toD(m['paidAmount']),
       paidDate: m['paidDate'] is Timestamp ? (m['paidDate'] as Timestamp).toDate() : null,
+      payments: ((m['payments'] ?? []) as List)
+          .map((e) => Payment.fromMap(Map<String, dynamic>.from(e)))
+          .toList(),
       createdAt: dt(m['createdAt']),
     );
   }
@@ -321,6 +346,7 @@ class Invoice {
         'status': status,
         'paidAmount': paidAmount,
         'paidDate': paidDate == null ? null : Timestamp.fromDate(paidDate!),
+        'payments': payments.map((e) => e.toMap()).toList(),
         'total': total,
         'createdAt': Timestamp.fromDate(createdAt),
       };
@@ -342,6 +368,7 @@ class Invoice {
         status: status ?? this.status,
         paidAmount: paidAmount,
         paidDate: paidDate,
+        payments: payments,
         createdAt: createdAt,
       );
 }

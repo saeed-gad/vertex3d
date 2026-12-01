@@ -158,7 +158,10 @@ class PdfService {
           shade: true),
       totalRow(tr('totalLbl'), m(inv.total),
           bold: true, vColor: _purple),
-      if (inv.paidEff > 0)
+      if (inv.payments.isNotEmpty)
+        for (final p in inv.payments)
+          totalRow(tr('paidOn', [fmtDate(p.date)]), m(p.amount))
+      else if (inv.paidEff > 0)
         totalRow(tr('paidOn', [fmtDate(inv.paidDate ?? inv.date)]),
             m(inv.paidEff)),
       totalRow(tr('amountDue'), m(inv.due), bold: true),
