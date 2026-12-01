@@ -164,6 +164,8 @@ class PdfService {
       else if (inv.paidEff > 0)
         totalRow(tr('paidOn', [fmtDate(inv.paidDate ?? inv.date)]),
             m(inv.paidEff)),
+      if (inv.payments.length > 1)
+        totalRow(tr('paidAmount'), m(inv.paidEff), bold: true),
       totalRow(tr('amountDue'), m(inv.due), bold: true),
     ];
 
