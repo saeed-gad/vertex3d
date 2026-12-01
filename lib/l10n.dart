@@ -133,6 +133,7 @@ const Map<String, List<String>> _s = {
   'whatsappMsg': ['فاتورة رقم %s من %s\nالإجمالي: %s', 'Invoice %s from %s\nTotal: %s'],
   'discountPct': ['خصم %', 'Disc. %'],
   'taxes': ['الضرائب', 'Taxes'],
+  'itemDiscount': ['خصم', 'Discount'],
   'amount': ['المبلغ', 'Amount'],
   'unitPrice': ['سعر الوحدة', 'Unit price'],
   'invoiceTitle': ['الفاتورة', 'Invoice'],

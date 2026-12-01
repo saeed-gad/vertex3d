@@ -98,7 +98,7 @@ class PdfService {
 
     // ---------------- جدول البنود
     // الترتيب المنطقي (LTR): وصف | كمية | سعر | خصم | ضرائب | مبلغ
-    final colFlex = [5.0, 1.3, 2.0, 1.4, 1.4, 2.6];
+    final colFlex = [4.4, 1.3, 2.0, 2.0, 1.3, 2.6];
     final visFlex = vis(colFlex);
     final widths = <int, pw.TableColumnWidth>{
       for (var i = 0; i < visFlex.length; i++) i: pw.FlexColumnWidth(visFlex[i])
@@ -111,7 +111,7 @@ class PdfService {
             cellBox(t(tr('description'))),
             cellBox(t(tr('qty'))),
             cellBox(t(tr('unitPrice'))),
-            cellBox(t(tr('discountPct'))),
+            cellBox(t(tr('itemDiscount'))),
             cellBox(t(tr('taxes'))),
             cellBox(t(tr('amount')), bg: _shade),
           ]),
@@ -122,7 +122,9 @@ class PdfService {
             cellBox(t(i.description)),
             numCell(fmt2(i.qty)),
             numCell(fmt2(i.price)),
-            numCell(fmt2(i.discountPct)),
+            numCell(i.discountIsPercent
+                ? '${fmt2(i.discountPct)}%'
+                : m(i.discountPct)),
             numCell(taxCell),
             numCell(m(i.total), bg: _shade),
           ]),

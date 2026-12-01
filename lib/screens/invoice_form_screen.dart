@@ -14,16 +14,22 @@ class _ItemCtl {
   final price = TextEditingController();
   final disc = TextEditingController(text: '0');
   final focus = FocusNode();
+  bool discPercent = true;
   _ItemCtl([InvoiceItem? i]) {
     if (i != null) {
       desc.text = i.description;
       qty.text = fmtNum(i.qty).replaceAll(',', '');
       price.text = fmtNum(i.price).replaceAll(',', '');
       disc.text = fmtNum(i.discountPct).replaceAll(',', '');
+      discPercent = i.discountIsPercent;
     }
   }
-  double get total =>
-      parseNum(qty.text) * parseNum(price.text) * (1 - parseNum(disc.text) / 100);
+  double get total {
+    final gross = parseNum(qty.text) * parseNum(price.text);
+    final d = parseNum(disc.text);
+    final off = (discPercent ? gross * d / 100 : d).clamp(0, gross < 0 ? 0 : gross);
+    return gross - off.toDouble();
+  }
   void dispose() {
     desc.dispose();
     qty.dispose();
@@ -130,7 +136,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     final items = _items
         .where((i) => i.desc.text.trim().isNotEmpty)
         .map((i) => InvoiceItem(i.desc.text.trim(), parseNum(i.qty.text),
-            parseNum(i.price.text), parseNum(i.disc.text)))
+            parseNum(i.price.text), parseNum(i.disc.text), i.discPercent))
         .toList();
     if (items.isEmpty) {
       toast(context, tr('addAnItem'));
@@ -531,16 +537,29 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                   fillColor: cs.surface),
             ),
           ),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: Text(tr('discount'), style: TextStyle(color: cs.onSurfaceVariant))),
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            segments: [
+              ButtonSegment(value: false, label: Text(currencySymbol(cur))),
+              const ButtonSegment(value: true, label: Text('%')),
+            ],
+            selected: {it.discPercent},
+            onSelectionChanged: (v) => setState(() => it.discPercent = v.first),
+          ),
           const SizedBox(width: 8),
-          Expanded(
-            flex: 2,
+          SizedBox(
+            width: 84,
             child: TextField(
               controller: it.disc,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               textAlign: TextAlign.center,
               onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                  labelText: tr('discountPct'), fillColor: cs.surface),
+              decoration: InputDecoration(fillColor: cs.surface),
             ),
           ),
         ]),

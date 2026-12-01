@@ -179,18 +179,30 @@ class Client {
 
 class InvoiceItem {
   final String description;
-  final double qty, price, discountPct;
-  InvoiceItem(this.description, this.qty, this.price, [this.discountPct = 0]);
+  final double qty, price;
+  final double discountPct; // قيمة الخصم (نسبة أو مبلغ حسب discountIsPercent)
+  final bool discountIsPercent;
+  InvoiceItem(this.description, this.qty, this.price,
+      [this.discountPct = 0, this.discountIsPercent = true]);
   double get gross => qty * price;
-  double get total => gross * (1 - discountPct / 100);
+  double get discountAmount =>
+      (discountIsPercent ? gross * discountPct / 100 : discountPct)
+          .clamp(0, gross < 0 ? 0 : gross)
+          .toDouble();
+  double get total => gross - discountAmount;
 
   factory InvoiceItem.fromMap(Map<String, dynamic> m) => InvoiceItem(
-      m['description'] ?? '', toD(m['qty']), toD(m['price']), toD(m['discountPct']));
+      m['description'] ?? '',
+      toD(m['qty']),
+      toD(m['price']),
+      toD(m['discountPct']),
+      m['discountIsPercent'] ?? true);
   Map<String, dynamic> toMap() => {
         'description': description,
         'qty': qty,
         'price': price,
-        'discountPct': discountPct
+        'discountPct': discountPct,
+        'discountIsPercent': discountIsPercent
       };
 }
 
