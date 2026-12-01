@@ -17,13 +17,67 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) {
           style: FilledButton.styleFrom(minimumSize: const Size(110, 42)),
           onPressed: () {
             Navigator.pop(c);
-            UpdateService.open(info.url);
+            runUpdate(context, info);
           },
           child: Text(tr('updateNow')),
         ),
       ],
     ),
   );
+}
+
+/// يحمّل التحديث ويفتح التثبيت. لو التحميل فشل يفتح صفحة الإصدار.
+Future<void> runUpdate(BuildContext context, UpdateInfo info) async {
+  if (info.apkUrl.isEmpty) {
+    await UpdateService.open(info.url);
+    return;
+  }
+  final path = await showDialog<String?>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _DownloadDialog(info.apkUrl),
+  );
+  if (path == null) {
+    if (context.mounted) toast(context, tr('updateFailed'));
+    await UpdateService.open(info.url);
+    return;
+  }
+  await UpdateService.install(path);
+}
+
+class _DownloadDialog extends StatefulWidget {
+  final String url;
+  const _DownloadDialog(this.url);
+  @override
+  State<_DownloadDialog> createState() => _DownloadDialogState();
+}
+
+class _DownloadDialogState extends State<_DownloadDialog> {
+  double _p = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    UpdateService.downloadApk(widget.url, (p) {
+      if (mounted) setState(() => _p = p);
+    }).then((path) {
+      if (mounted) Navigator.pop(context, path);
+    }).catchError((_) {
+      if (mounted) Navigator.pop(context, null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(tr('downloading')),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        LinearProgressIndicator(value: _p > 0 ? _p : null),
+        const SizedBox(height: 10),
+        Text(_p > 0 ? '${(_p * 100).round()}%' : ''),
+      ]),
+    );
+  }
 }
 
 /// فحص صامت عند فتح التطبيق: لو فيه تحديث يظهر ديالوج، وإلا ما يعملش حاجة.

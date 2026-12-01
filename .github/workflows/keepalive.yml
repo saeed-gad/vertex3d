@@ -1,0 +1,17 @@
+name: Keep signing key cache alive
+
+# الـ cache بيتمسح لو ما اتستخدمش 7 أيام. التشغيل الأسبوعي ده بيحافظ على مفتاح التوقيع
+# عشان التحديثات من جوه التطبيق تفضل تشتغل (نفس التوقيع).
+on:
+  schedule:
+    - cron: '0 6 * * 1,4'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
