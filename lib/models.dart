@@ -288,7 +288,7 @@ class Invoice {
 
   /// المدفوع الفعلي (الفاتورة المحددة "مدفوعة" تُعتبر مسددة بالكامل)
   double get paidEff => status == 'paid' ? total : paidAmount.clamp(0, total).toDouble();
-  double get due => status == 'draft' ? total : (total - paidEff).clamp(0, double.infinity).toDouble();
+  double get due => (total - paidEff).clamp(0, double.infinity).toDouble();
 
   DisplayStatus get display {
     if (status == 'draft') return DisplayStatus.draft;

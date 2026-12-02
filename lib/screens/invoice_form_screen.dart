@@ -59,6 +59,8 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
   final _notes = TextEditingController();
 
   bool get _editing => widget.existing != null;
+  /// فاتورة قديمة فيها مدفوع من غير سجل دفعات (أو فاتورة بدون دفعات): نسمح بكتابة المبلغ والتاريخ يدوي.
+  bool get _manualPay => !_editing || widget.existing!.payments.isEmpty;
 
   @override
   void initState() {
@@ -74,7 +76,8 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       _discount.text = fmtNum(e.discount).replaceAll(',', '');
       _taxRate.text = fmtNum(e.taxRate);
       _discPercent = e.discountIsPercent;
-      _paid.text = fmtNum(e.paidAmount).replaceAll(',', '');
+      _paid.text = fmtNum(e.paidEff).replaceAll(',', '');
+      _payDate = e.paidDate ?? DateTime.now();
       _notes.text = e.notes;
     } else {
       _number = co.nextInvoiceNumber;
@@ -108,7 +111,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       (_subtotal - _discountAmt).clamp(0, double.infinity);
   double get _tax => _taxable * parseNum(_taxRate.text) / 100;
   double get _total => _taxable + _tax;
-  double get _paidAmt => _editing
+  double get _paidAmt => !_manualPay
       ? widget.existing!.paidEff.clamp(0, _total).toDouble()
       : parseNum(_paid.text).clamp(0, _total).toDouble();
 
@@ -151,13 +154,13 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     if (draft) {
       status = 'draft';
     } else {
-      status = (e != null && e.status == 'paid') ? 'paid' : 'pending';
+      status = (e != null && e.status == 'paid' && !_manualPay) ? 'paid' : 'pending';
       if (_total > 0 && _paidAmt >= _total - 0.005 && (e != null || _paidAmt > 0)) {
         status = 'paid';
       }
     }
-    final newPay = e == null && !draft && _paidAmt > 0;
-    final partial = newPay && _paidAmt < _total - 0.005;
+    final newPay = _manualPay && _paidAmt > 0;
+    final partial = e == null && newPay && _paidAmt < _total - 0.005;
     final inv = Invoice(
       id: e?.id ?? '',
       number: _number,
@@ -174,9 +177,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       notes: _notes.text.trim(),
       status: status,
       paidAmount: _paidAmt,
-      paidDate: e != null ? e.paidDate : (newPay ? _payDate : null),
-      payments: e != null
-          ? e.payments
+      paidDate: _manualPay ? (newPay ? _payDate : null) : e!.paidDate,
+      payments: !_manualPay
+          ? e!.payments
           : (newPay ? [Payment(_paidAmt, _payDate)] : const []),
       createdAt: e?.createdAt,
     );
@@ -373,7 +376,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                         color: cs.primary)),
               ]),
               const SizedBox(height: 12),
-              if (_editing)
+              if (!_manualPay)
                 _line(tr('paidAmount'), money(_paidAmt, cur))
               else ...[
                 Row(children: [
@@ -407,7 +410,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                       },
                     ),
                   ]),
-                  if (_paidAmt < _total - 0.005)
+                  if (!_editing && _paidAmt < _total - 0.005)
                     _line(tr('nextDue'), fmtDate(addMonths(_payDate, 1))),
                 ],
               ],
