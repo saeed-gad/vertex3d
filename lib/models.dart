@@ -129,8 +129,14 @@ class Company {
         nextNumber: nextNumber,
       );
 
-  String get nextInvoiceNumber =>
-      '$prefix${nextNumber.toString().padLeft(5, '0')}';
+  /// مثال: INV/2026/00027 (السنة = سنة الإصدار الحالية، والرقم مسلسل متصل).
+  String get nextInvoiceNumber {
+    final hasYear = RegExp(r'(19|20)\d\d').hasMatch(prefix);
+    final p = hasYear
+        ? prefix
+        : '${prefix.isEmpty || prefix.endsWith('/') || prefix.endsWith('-') ? prefix : '$prefix/'}${DateTime.now().year}/';
+    return '$p${nextNumber.toString().padLeft(5, '0')}';
+  }
 }
 
 class Client {
