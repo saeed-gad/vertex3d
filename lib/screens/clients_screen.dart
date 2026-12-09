@@ -164,6 +164,18 @@ class _ClientCard extends StatelessWidget {
                       style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
                 Text(tr('invoicesCount', [count]),
                     style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+                Text(
+                    tr('paidRemain', [
+                      money(
+                          s.invoices
+                              .where((i) =>
+                                  i.clientId == client.id &&
+                                  i.display != DisplayStatus.draft)
+                              .fold(0.0, (a, i) => a + i.paidEff),
+                          co.currency),
+                      money(owed, co.currency)
+                    ]),
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
               ]),
             ),
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [

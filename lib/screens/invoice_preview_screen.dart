@@ -59,12 +59,16 @@ class InvoicePreviewScreen extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(statusLabel(st),
+                  Text(payLabel(i),
                       style: TextStyle(
                           color: style.fg,
                           fontWeight: FontWeight.w800,
                           fontSize: 16)),
                   Text(i.number, style: TextStyle(color: style.fg)),
+                  if (paySummary(i, cur) != null)
+                    Text(paySummary(i, cur)!,
+                        style: TextStyle(
+                            color: style.fg, fontWeight: FontWeight.w700)),
                 ]),
               ),
             ]),

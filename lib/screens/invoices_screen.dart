@@ -165,13 +165,16 @@ class _InvoiceCard extends StatelessWidget {
                           style: const TextStyle(
                               fontWeight: FontWeight.w800, fontSize: 16)),
                       const SizedBox(height: 4),
-                      StatusChip(st),
+                      StatusChip(st, label: payLabel(inv)),
                     ]),
                   ]),
                   const Divider(height: 18),
                   Row(children: [
                     Expanded(
-                      child: Text(sub,
+                      child: Text(
+                          paySummary(inv, co.currency) == null
+                              ? sub
+                              : '${paySummary(inv, co.currency)}\n$sub',
                           style: TextStyle(
                               fontSize: 12,
                               color: st == DisplayStatus.overdue

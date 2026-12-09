@@ -25,9 +25,27 @@ String statusLabel(DisplayStatus s) {
   }
 }
 
+/// حالة الدفع التفصيلية للفاتورة (مدفوعة / أقساط متبقية / لم يُدفع ...).
+String payLabel(Invoice i) {
+  final st = i.display;
+  if (st == DisplayStatus.draft) return tr('draft');
+  if (st == DisplayStatus.paid) return tr('stFull');
+  final late = st == DisplayStatus.overdue;
+  if (i.paidEff > 0) return tr(late ? 'stPartLate' : 'stPart');
+  return tr(late ? 'stNoneLate' : 'stNone');
+}
+
+/// "دفع X · باقي Y" لو فيه دفعة جزئية.
+String? paySummary(Invoice i, String cur) {
+  if (i.display == DisplayStatus.draft || i.display == DisplayStatus.paid) return null;
+  if (i.paidEff <= 0) return null;
+  return tr('paidRemain', [money(i.paidEff, cur), money(i.due, cur)]);
+}
+
 class StatusChip extends StatelessWidget {
   final DisplayStatus status;
-  const StatusChip(this.status, {super.key});
+  final String? label;
+  const StatusChip(this.status, {super.key, this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +60,7 @@ class StatusChip extends StatelessWidget {
             height: 7,
             decoration: BoxDecoration(color: st.fg, shape: BoxShape.circle)),
         const SizedBox(width: 6),
-        Text(statusLabel(status),
+        Text(label ?? statusLabel(status),
             style: TextStyle(
                 color: st.fg, fontSize: 12, fontWeight: FontWeight.w600)),
       ]),
@@ -166,6 +184,12 @@ class InvoiceTile extends StatelessWidget {
                   Text('${inv.number} • ${fmtDate(inv.date)}',
                       style: TextStyle(
                           fontSize: 12, color: cs.onSurfaceVariant)),
+                  if (paySummary(inv, currency) != null)
+                    Text(paySummary(inv, currency)!,
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: st.fg)),
                 ],
               ),
             ),
@@ -177,7 +201,7 @@ class InvoiceTile extends StatelessWidget {
                     style: const TextStyle(
                         fontWeight: FontWeight.w800, fontSize: 15)),
                 const SizedBox(height: 4),
-                StatusChip(inv.display),
+                StatusChip(inv.display, label: payLabel(inv)),
               ],
             ),
           ]),
