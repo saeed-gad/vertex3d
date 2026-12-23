@@ -32,7 +32,8 @@ service cloud.firestore {
     match /users/{uid}/products/{id} {
       allow read, delete: if owner(uid);
       allow create, update: if owner(uid)
-        && request.resource.data.keys().hasOnly(['name','price'])
+        && request.resource.data.keys().hasOnly(['name','price','code','stock'])
+        && request.resource.data.get('code', '').size() <= 50
         && request.resource.data.get('name', '').size() <= 200;
     }
 

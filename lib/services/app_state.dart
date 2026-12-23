@@ -81,6 +81,7 @@ class AppState extends ChangeNotifier {
         .snapshots()
         .listen((s) {
       products = s.docs.map(Product.fromDoc).toList();
+      _assignMissingCodes();
       notifyListeners();
     });
 
@@ -221,11 +222,54 @@ class AppState extends ChangeNotifier {
 
   // ------------------------------------------------------------ الأصناف
 
+  /// كود تلقائي للصنف: P0001, P0002 ...
+  String nextProductCode([int extra = 0]) {
+    var mx = 0;
+    for (final p in products) {
+      final m = RegExp(r'^P(\d+)$').firstMatch(p.code.trim().toUpperCase());
+      if (m != null) {
+        final n = int.parse(m.group(1)!);
+        if (n > mx) mx = n;
+      }
+    }
+    return 'P${(mx + 1 + extra).toString().padLeft(4, '0')}';
+  }
+
+  final _codedIds = <String>{};
+  /// الأصناف القديمة اللي من غير كود تاخد كود تلقائي مرة واحدة.
+  void _assignMissingCodes() {
+    var k = 0;
+    for (final p in products) {
+      if (p.code.trim().isNotEmpty || _codedIds.contains(p.id)) continue;
+      _codedIds.add(p.id);
+      _userDoc
+          .collection('products')
+          .doc(p.id)
+          .update({'code': nextProductCode(k++), 'stock': p.stock})
+          .catchError((_) {});
+    }
+  }
+
   void saveProduct(Product p) {
     final col = _userDoc.collection('products');
     final ref = p.id.isEmpty ? col.doc() : col.doc(p.id);
-    ref.set(p.toMap()).catchError((_) {});
+    final code = p.code.trim().isEmpty ? nextProductCode() : p.code.trim();
+    ref
+        .set(Product(
+                id: p.id,
+                name: p.name,
+                price: p.price,
+                code: code,
+                stock: p.stock)
+            .toMap())
+        .catchError((_) {});
   }
+
+  /// إضافة كمية للمخزن (تقدر تكون سالبة للتخفيض).
+  void addStock(String id, double qty) => _userDoc
+      .collection('products')
+      .doc(id)
+      .update({'stock': FieldValue.increment(qty)}).catchError((_) {});
 
   void deleteProduct(String id) =>
       _userDoc.collection('products').doc(id).delete().catchError((_) {});
@@ -233,6 +277,7 @@ class AppState extends ChangeNotifier {
   /// أي صنف جديد في الفاتورة بيتسجل بسعره (لو الاسم موجود قبل كده ما بنغيّرش سعره).
   void rememberProducts(Iterable<InvoiceItem> items) {
     final known = products.map((p) => p.name.trim().toLowerCase()).toSet();
+    var added = 0;
     for (final i in items) {
       final name = i.description.trim();
       final k = name.toLowerCase();
@@ -241,7 +286,12 @@ class AppState extends ChangeNotifier {
       _userDoc
           .collection('products')
           .doc()
-          .set({'name': name, 'price': i.price}).catchError((_) {});
+          .set({
+        'name': name,
+        'price': i.price,
+        'code': nextProductCode(added++),
+        'stock': 0
+      }).catchError((_) {});
     }
   }
 

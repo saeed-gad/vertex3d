@@ -25,12 +25,21 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final name = TextEditingController(text: p?.name ?? '');
     final price = TextEditingController(
         text: p == null ? '' : fmtNum(p.price).replaceAll(',', ''));
+    final code = TextEditingController(text: p?.code ?? '');
+    final stock = TextEditingController(
+        text: p == null ? '0' : fmtNum(p.stock).replaceAll(',', ''));
     final cur = context.read<AppState>().company!.currency;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(p == null ? tr('addProduct') : tr('editProduct')),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(
+              controller: code,
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                  labelText: tr('productCode'), helperText: tr('codeAuto'))),
+          const SizedBox(height: 12),
           TextField(
               controller: name,
               autofocus: true,
@@ -41,7 +50,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                   labelText: '${tr('price')} (${currencySymbol(cur)})')),
-        ]),
+          const SizedBox(height: 12),
+          TextField(
+              controller: stock,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('stockQty'))),
+        ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('cancel'))),
           FilledButton(
@@ -53,10 +67,44 @@ class _ProductsScreenState extends State<ProductsScreen> {
     );
     if (ok == true && name.text.trim().isNotEmpty && mounted) {
       context.read<AppState>().saveProduct(
-          Product(id: p?.id ?? '', name: name.text.trim(), price: parseNum(price.text)));
+          Product(
+              id: p?.id ?? '',
+              name: name.text.trim(),
+              price: parseNum(price.text),
+              code: code.text.trim(),
+              stock: parseNum(stock.text)));
     }
     name.dispose();
     price.dispose();
+    code.dispose();
+    stock.dispose();
+  }
+
+  Future<void> _addStock(Product p) async {
+    final qty = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('${tr('addStock')} – ${p.name}'),
+        content: TextField(
+            controller: qty,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+                labelText: tr('qtyToAdd'),
+                helperText: tr('inStock', [fmtNum(p.stock)]))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('cancel'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true), child: Text(tr('save'))),
+        ],
+      ),
+    );
+    final n = parseNum(qty.text);
+    if (ok == true && n != 0 && mounted) {
+      context.read<AppState>().addStock(p.id, n);
+    }
+    qty.dispose();
   }
 
   @override
@@ -66,7 +114,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final cs = Theme.of(context).colorScheme;
     final q = _q.text.trim().toLowerCase();
     final list =
-        s.products.where((p) => q.isEmpty || p.name.toLowerCase().contains(q)).toList();
+        s.products
+        .where((p) =>
+            q.isEmpty ||
+            p.name.toLowerCase().contains(q) ||
+            p.code.toLowerCase().contains(q))
+        .toList();
 
     return Scaffold(
       appBar: AppBar(title: Text(tr('products'))),
@@ -104,16 +157,25 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       child: ListTile(
                         title: Text(p.name,
                             style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text(money(p.price, cur)),
+                        subtitle: Text(
+                            '${p.code.isEmpty ? '' : '${p.code} · '}${money(p.price, cur)}\n${tr('inStock', [fmtNum(p.stock)])}'),
+                        isThreeLine: true,
                         onTap: () => _edit(p),
-                        trailing: IconButton(
-                          icon: Icon(Icons.delete_outline, color: cs.error),
-                          onPressed: () async {
-                            if (await confirm(context, tr('confirmDelete'))) {
-                              s.deleteProduct(p.id);
-                            }
-                          },
-                        ),
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(
+                            tooltip: tr('addStock'),
+                            icon: Icon(Icons.add_box_outlined, color: cs.primary),
+                            onPressed: () => _addStock(p),
+                          ),
+                          IconButton(
+                            icon: Icon(Icons.delete_outline, color: cs.error),
+                            onPressed: () async {
+                              if (await confirm(context, tr('confirmDelete'))) {
+                                s.deleteProduct(p.id);
+                              }
+                            },
+                          ),
+                        ]),
                       ),
                     );
                   },

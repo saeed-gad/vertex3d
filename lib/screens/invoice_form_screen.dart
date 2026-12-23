@@ -498,7 +498,10 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                 final list = context
                     .read<AppState>()
                     .products
-                    .where((p) => q.isEmpty || p.name.toLowerCase().contains(q))
+                    .where((p) =>
+                        q.isEmpty ||
+                        p.name.toLowerCase().contains(q) ||
+                        p.code.toLowerCase().contains(q))
                     .toList();
                 if (list.length == 1 && list.first.name.toLowerCase() == q) {
                   return const <Product>[];
@@ -532,6 +535,9 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
                           ListTile(
                             dense: true,
                             title: Text(p.name),
+                            subtitle: Text(
+                                '${p.code.isEmpty ? '' : '${p.code} · '}${tr('inStock', [fmtNum(p.stock)])}',
+                                style: const TextStyle(fontSize: 11)),
                             trailing: Text(money(p.price, cur),
                                 style: const TextStyle(fontWeight: FontWeight.w700)),
                             onTap: () => onSelected(p),

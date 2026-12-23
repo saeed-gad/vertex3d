@@ -216,13 +216,26 @@ class Product {
   final String id;
   final String name;
   final double price;
-  Product({this.id = '', required this.name, this.price = 0});
+  final String code;
+  final double stock; // الكمية في المخزن
+  Product(
+      {this.id = '',
+      required this.name,
+      this.price = 0,
+      this.code = '',
+      this.stock = 0});
 
   factory Product.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
     final m = d.data() ?? {};
-    return Product(id: d.id, name: m['name'] ?? '', price: toD(m['price']));
+    return Product(
+        id: d.id,
+        name: m['name'] ?? '',
+        price: toD(m['price']),
+        code: '${m['code'] ?? ''}',
+        stock: toD(m['stock']));
   }
-  Map<String, dynamic> toMap() => {'name': name, 'price': price};
+  Map<String, dynamic> toMap() =>
+      {'name': name, 'price': price, 'code': code, 'stock': stock};
 }
 
 enum DisplayStatus { draft, pending, paid, overdue }
