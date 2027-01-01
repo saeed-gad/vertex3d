@@ -379,7 +379,8 @@ class AppState extends ChangeNotifier {
         'price': 0,
         'code': nextProductCode(codeExtra++),
         'stock': v[0],
-        'cost': v[0] > 0 ? v[1] / v[0] : 0
+        'cost': v[0] > 0 ? v[1] / v[0] : 0,
+        'minStock': 0
       });
     });
     batch.commit().catchError((_) {});
@@ -449,7 +450,9 @@ class AppState extends ChangeNotifier {
                 name: p.name,
                 price: p.price,
                 code: code,
-                stock: p.stock)
+                stock: p.stock,
+                cost: p.cost,
+                minStock: p.minStock)
             .toMap())
         .catchError((_) {});
   }
@@ -479,7 +482,9 @@ class AppState extends ChangeNotifier {
         'name': name,
         'price': i.price,
         'code': nextProductCode(added++),
-        'stock': 0
+        'stock': 0,
+        'cost': 0,
+        'minStock': 0
       }).catchError((_) {});
     }
   }

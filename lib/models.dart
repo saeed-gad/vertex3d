@@ -228,13 +228,15 @@ class Product {
   final String code;
   final double stock; // الكمية في المخزن
   final double cost; // متوسط تكلفة الوحدة
+  final double minStock; // حد التنبيه (0 = بدون تنبيه)
   Product(
       {this.id = '',
       required this.name,
       this.price = 0,
       this.code = '',
       this.stock = 0,
-      this.cost = 0});
+      this.cost = 0,
+      this.minStock = 0});
 
   factory Product.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
     final m = d.data() ?? {};
@@ -244,10 +246,11 @@ class Product {
         price: toD(m['price']),
         code: '${m['code'] ?? ''}',
         stock: toD(m['stock']),
-        cost: toD(m['cost']));
+        cost: toD(m['cost']),
+        minStock: toD(m['minStock']));
   }
   Map<String, dynamic> toMap() =>
-      {'name': name, 'price': price, 'code': code, 'stock': stock, 'cost': cost};
+      {'name': name, 'price': price, 'code': code, 'stock': stock, 'cost': cost, 'minStock': minStock};
 }
 
 enum DisplayStatus { draft, pending, paid, overdue }

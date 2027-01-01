@@ -28,6 +28,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final code = TextEditingController(text: p?.code ?? '');
     final stock = TextEditingController(
         text: p == null ? '0' : fmtNum(p.stock).replaceAll(',', ''));
+    final minS = TextEditingController(
+        text: p == null || p.minStock == 0 ? '' : fmtNum(p.minStock).replaceAll(',', ''));
     final cur = context.read<AppState>().company!.currency;
     final ok = await showDialog<bool>(
       context: context,
@@ -55,6 +57,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
               controller: stock,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(labelText: tr('stockQty'))),
+          const SizedBox(height: 12),
+          TextField(
+              controller: minS,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(labelText: tr('minStock'))),
         ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('cancel'))),
@@ -72,12 +79,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
               name: name.text.trim(),
               price: parseNum(price.text),
               code: code.text.trim(),
-              stock: parseNum(stock.text)));
+              stock: parseNum(stock.text),
+              cost: p?.cost ?? 0,
+              minStock: parseNum(minS.text)));
     }
     name.dispose();
     price.dispose();
     code.dispose();
     stock.dispose();
+    minS.dispose();
   }
 
   Future<void> _addStock(Product p) async {
@@ -158,7 +168,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         title: Text(p.name,
                             style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text(
-                            '${p.code.isEmpty ? '' : '${p.code} · '}${money(p.price, cur)}\n${tr('inStock', [fmtNum(p.stock)])}'),
+                            '${p.code.isEmpty ? '' : '${p.code} · '}${money(p.price, cur)}${p.cost > 0 ? ' · ${tr('unitCost')}: ${money(p.cost, cur)}' : ''}\n${tr('inStock', [fmtNum(p.stock)])}${p.minStock > 0 && p.stock <= p.minStock ? '  ⚠ ${tr('lowStock')}' : ''}'),
                         isThreeLine: true,
                         onTap: () => _edit(p),
                         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
