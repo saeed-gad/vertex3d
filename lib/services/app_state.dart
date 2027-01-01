@@ -26,9 +26,10 @@ class AppState extends ChangeNotifier {
   List<Client> clients = [];
   List<Invoice> invoices = [];
   List<Product> products = [];
+  List<Purchase> purchases = [];
   bool synced = true;
 
-  StreamSubscription? _authSub, _companySub, _clientsSub, _invoicesSub, _productsSub;
+  StreamSubscription? _authSub, _companySub, _clientsSub, _invoicesSub, _productsSub, _purchasesSub;
 
   AppState() {
     _authSub = _auth.authStateChanges().listen(_onUser);
@@ -42,6 +43,7 @@ class AppState extends ChangeNotifier {
     _clientsSub?.cancel();
     _invoicesSub?.cancel();
     _productsSub?.cancel();
+    _purchasesSub?.cancel();
     user = u;
     authReady = true;
     company = null;
@@ -49,6 +51,7 @@ class AppState extends ChangeNotifier {
     clients = [];
     invoices = [];
     products = [];
+    purchases = [];
     notifyListeners();
     if (u == null) return;
 
@@ -82,6 +85,15 @@ class AppState extends ChangeNotifier {
         .listen((s) {
       products = s.docs.map(Product.fromDoc).toList();
       _assignMissingCodes();
+      notifyListeners();
+    });
+
+    _purchasesSub = _userDoc
+        .collection('purchases')
+        .orderBy('date', descending: true)
+        .snapshots()
+        .listen((s) {
+      purchases = s.docs.map(Purchase.fromDoc).toList();
       notifyListeners();
     });
 
@@ -206,18 +218,195 @@ class AppState extends ChangeNotifier {
   void deleteClient(String id) =>
       _userDoc.collection('clients').doc(id).delete().catchError((_) {});
 
+  Product? productByName(String name) {
+    final k = name.trim().toLowerCase();
+    if (k.isEmpty) return null;
+    for (final p in products) {
+      if (p.name.trim().toLowerCase() == k) return p;
+    }
+    return null;
+  }
+
+  Product? _productById(String id) {
+    for (final p in products) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// كميات الأصناف المخصومة (productId -> qty) لفاتورة متسجلة على المخزن.
+  Map<String, double> _applied(Invoice? inv) {
+    final m = <String, double>{};
+    if (inv == null || !inv.stockApplied || inv.status == 'draft') return m;
+    for (final i in inv.items) {
+      if (i.productId.isEmpty) continue;
+      m[i.productId] = (m[i.productId] ?? 0) + i.qty;
+    }
+    return m;
+  }
+
+  /// أصناف كميتها المطلوبة أكبر من المتاح في المخزن (للتحذير قبل الإصدار).
+  List<String> stockShortages(List<InvoiceItem> items, Invoice? old) {
+    final back = _applied(old);
+    final need = <String, double>{};
+    for (final i in items) {
+      final p = productByName(i.description);
+      if (p == null) continue;
+      need[p.id] = (need[p.id] ?? 0) + i.qty;
+    }
+    final out = <String>[];
+    need.forEach((id, q) {
+      final p = _productById(id)!;
+      if (q > p.stock + (back[id] ?? 0) + 0.0001) {
+        out.add('${p.name} (${fmtNum(p.stock + (back[id] ?? 0))})');
+      }
+    });
+    return out;
+  }
+
   /// يحفظ الفاتورة ويرجّع الـ id. لو جديدة بيزوّد عدّاد الأرقام.
+  /// الفاتورة المُصدرة بتخصم كميات أصنافها من المخزن (ولو اتعدلت/اتمسحت بترجّعها).
   String saveInvoice(Invoice inv, {required bool isNew}) {
     final col = _userDoc.collection('invoices');
     final ref = inv.id.isEmpty ? col.doc() : col.doc(inv.id);
+    final old = inv.id.isEmpty ? null : invoiceById(inv.id);
+    final apply = inv.status != 'draft' &&
+        (old == null || old.stockApplied || old.status == 'draft');
+    final items = inv.items.map((i) {
+      final p = productByName(i.description);
+      if (p == null) return i;
+      return InvoiceItem(i.description, i.qty, i.price, i.discountPct,
+          i.discountIsPercent, p.id, i.cost > 0 ? i.cost : p.cost);
+    }).toList();
+    final fin = inv.copyWith(items: items, stockApplied: apply);
+
+    final delta = <String, double>{};
+    _applied(old).forEach((k, v) => delta[k] = (delta[k] ?? 0) + v);
+    if (apply) {
+      for (final i in items) {
+        if (i.productId.isEmpty) continue;
+        delta[i.productId] = (delta[i.productId] ?? 0) - i.qty;
+      }
+    }
+
     final batch = _db.batch();
-    batch.set(ref, inv.toMap());
+    batch.set(ref, fin.toMap());
     if (isNew) {
       batch.set(_userDoc, {'nextNumber': FieldValue.increment(1)},
           SetOptions(merge: true));
     }
+    delta.forEach((id, d) {
+      if (d == 0 || _productById(id) == null) return;
+      batch.update(_userDoc.collection('products').doc(id),
+          {'stock': FieldValue.increment(d)});
+    });
     batch.commit().catchError((_) {});
     return ref.id;
+  }
+
+  // ------------------------------------------------------------ المشتريات
+
+  /// يحفظ فاتورة شراء: يزوّد المخزن ويحسب متوسط التكلفة (ولو تعديل يرجّع القديم الأول).
+  void savePurchase(Purchase p, {Purchase? old}) {
+    final col = _userDoc.collection('purchases');
+    final ref = p.id.isEmpty ? col.doc() : col.doc(p.id);
+    final batch = _db.batch();
+
+    // الكميات القديمة المفروض تتشال
+    final oldQty = <String, double>{};
+    if (old != null) {
+      for (final i in old.items) {
+        if (i.productId.isEmpty || _productById(i.productId) == null) continue;
+        oldQty[i.productId] = (oldQty[i.productId] ?? 0) + i.qty;
+      }
+    }
+
+    // تجميع الأصناف الجديدة
+    final items = <PurchaseItem>[];
+    final addQty = <String, double>{};
+    final addVal = <String, double>{};
+    final newProducts = <String, List<double>>{}; // name -> [qty, value]
+    final newRefs = <String, DocumentReference<Map<String, dynamic>>>{};
+    var codeExtra = 0;
+    for (final i in p.items) {
+      final pr = productByName(i.name);
+      if (pr != null) {
+        items.add(PurchaseItem(i.name, i.qty, i.cost, pr.id));
+        addQty[pr.id] = (addQty[pr.id] ?? 0) + i.qty;
+        addVal[pr.id] = (addVal[pr.id] ?? 0) + i.qty * i.cost;
+      } else {
+        final k = i.name.trim().toLowerCase();
+        final r = newRefs.putIfAbsent(k, () => _userDoc.collection('products').doc());
+        items.add(PurchaseItem(i.name, i.qty, i.cost, r.id));
+        final e = newProducts.putIfAbsent(k, () => [0, 0]);
+        e[0] += i.qty;
+        e[1] += i.qty * i.cost;
+      }
+    }
+    final names = <String, String>{};
+    for (final i in p.items) {
+      names[i.name.trim().toLowerCase()] = i.name.trim();
+    }
+    final fin = Purchase(
+        id: p.id,
+        supplier: p.supplier,
+        notes: p.notes,
+        date: p.date,
+        items: items,
+        paidAmount: p.paidAmount,
+        createdAt: p.createdAt);
+    batch.set(ref, fin.toMap());
+
+    final touched = <String>{...oldQty.keys, ...addQty.keys};
+    for (final id in touched) {
+      final pr = _productById(id)!;
+      final base = pr.stock - (oldQty[id] ?? 0);
+      final q = addQty[id] ?? 0;
+      final upd = <String, dynamic>{
+        'stock': FieldValue.increment(q - (oldQty[id] ?? 0))
+      };
+      if (q > 0) {
+        final unit = addVal[id]! / q;
+        upd['cost'] = base > 0
+            ? (base * pr.cost + addVal[id]!) / (base + q)
+            : unit;
+      }
+      batch.update(_userDoc.collection('products').doc(id), upd);
+    }
+    newProducts.forEach((k, v) {
+      batch.set(newRefs[k]!, {
+        'name': names[k] ?? k,
+        'price': 0,
+        'code': nextProductCode(codeExtra++),
+        'stock': v[0],
+        'cost': v[0] > 0 ? v[1] / v[0] : 0
+      });
+    });
+    batch.commit().catchError((_) {});
+  }
+
+  void deletePurchase(Purchase p) {
+    final batch = _db.batch();
+    final q = <String, double>{};
+    for (final i in p.items) {
+      if (i.productId.isEmpty || _productById(i.productId) == null) continue;
+      q[i.productId] = (q[i.productId] ?? 0) + i.qty;
+    }
+    batch.delete(_userDoc.collection('purchases').doc(p.id));
+    q.forEach((id, v) => batch.update(_userDoc.collection('products').doc(id),
+        {'stock': FieldValue.increment(-v)}));
+    batch.commit().catchError((_) {});
+  }
+
+  /// كام لسه عليك لكل مورّد.
+  Map<String, double> supplierBalances() {
+    final m = <String, double>{};
+    for (final p in purchases) {
+      final k = p.supplier.trim().isEmpty ? '—' : p.supplier.trim();
+      m[k] = (m[k] ?? 0) + p.remaining;
+    }
+    m.removeWhere((k, v) => v < 0.005);
+    return m;
   }
 
   // ------------------------------------------------------------ الأصناف
@@ -347,8 +536,17 @@ class AppState extends ChangeNotifier {
         last == null ? inv.dueDate : addMonths(last, 1), last);
   }
 
-  void deleteInvoice(String id) =>
-      _userDoc.collection('invoices').doc(id).delete().catchError((_) {});
+  void deleteInvoice(String id) {
+    final inv = invoiceById(id);
+    final batch = _db.batch();
+    batch.delete(_userDoc.collection('invoices').doc(id));
+    _applied(inv).forEach((pid, q) {
+      if (_productById(pid) == null) return;
+      batch.update(_userDoc.collection('products').doc(pid),
+          {'stock': FieldValue.increment(q)});
+    });
+    batch.commit().catchError((_) {});
+  }
 
   // ---------------------------------------------------------- مساعدات
 
@@ -386,6 +584,7 @@ class AppState extends ChangeNotifier {
     _clientsSub?.cancel();
     _invoicesSub?.cancel();
     _productsSub?.cancel();
+    _purchasesSub?.cancel();
     super.dispose();
   }
 }

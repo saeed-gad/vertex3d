@@ -132,7 +132,7 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
     if (c != null) setState(() => _clientId = c.id);
   }
 
-  void _save(bool draft) {
+  Future<void> _save(bool draft) async {
     final app = context.read<AppState>();
     final client = _clientId == null ? null : app.clientById(_clientId!);
     if (client == null) {
@@ -148,8 +148,16 @@ class _InvoiceFormScreenState extends State<InvoiceFormScreen> {
       toast(context, tr('addAnItem'));
       return;
     }
-    app.rememberProducts(items);
     final e = widget.existing;
+    if (!draft) {
+      final short = app.stockShortages(items, e);
+      if (short.isNotEmpty &&
+          !await confirm(context, tr('stockShort', [short.join('، ')]))) {
+        return;
+      }
+      if (!mounted) return;
+    }
+    app.rememberProducts(items);
     String status;
     if (draft) {
       status = 'draft';

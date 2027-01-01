@@ -188,8 +188,13 @@ class InvoiceItem {
   final double qty, price;
   final double discountPct; // قيمة الخصم (نسبة أو مبلغ حسب discountIsPercent)
   final bool discountIsPercent;
+  final String productId; // الصنف المرتبط في المخزن (لو موجود)
+  final double cost; // تكلفة الوحدة وقت البيع (للربح)
   InvoiceItem(this.description, this.qty, this.price,
-      [this.discountPct = 0, this.discountIsPercent = true]);
+      [this.discountPct = 0,
+      this.discountIsPercent = true,
+      this.productId = '',
+      this.cost = 0]);
   double get gross => qty * price;
   double get discountAmount =>
       (discountIsPercent ? gross * discountPct / 100 : discountPct)
@@ -202,13 +207,17 @@ class InvoiceItem {
       toD(m['qty']),
       toD(m['price']),
       toD(m['discountPct']),
-      m['discountIsPercent'] ?? true);
+      m['discountIsPercent'] ?? true,
+      '${m['productId'] ?? ''}',
+      toD(m['cost']));
   Map<String, dynamic> toMap() => {
         'description': description,
         'qty': qty,
         'price': price,
         'discountPct': discountPct,
-        'discountIsPercent': discountIsPercent
+        'discountIsPercent': discountIsPercent,
+        'productId': productId,
+        'cost': cost
       };
 }
 
@@ -218,12 +227,14 @@ class Product {
   final double price;
   final String code;
   final double stock; // الكمية في المخزن
+  final double cost; // متوسط تكلفة الوحدة
   Product(
       {this.id = '',
       required this.name,
       this.price = 0,
       this.code = '',
-      this.stock = 0});
+      this.stock = 0,
+      this.cost = 0});
 
   factory Product.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
     final m = d.data() ?? {};
@@ -232,10 +243,11 @@ class Product {
         name: m['name'] ?? '',
         price: toD(m['price']),
         code: '${m['code'] ?? ''}',
-        stock: toD(m['stock']));
+        stock: toD(m['stock']),
+        cost: toD(m['cost']));
   }
   Map<String, dynamic> toMap() =>
-      {'name': name, 'price': price, 'code': code, 'stock': stock};
+      {'name': name, 'price': price, 'code': code, 'stock': stock, 'cost': cost};
 }
 
 enum DisplayStatus { draft, pending, paid, overdue }
@@ -272,6 +284,7 @@ class Invoice {
   final double paidAmount;
   final DateTime? paidDate;
   final List<Payment> payments;
+  final bool stockApplied; // اتخصمت كمياتها من المخزن
   final DateTime createdAt;
 
   Invoice({
@@ -292,6 +305,7 @@ class Invoice {
     this.paidAmount = 0,
     this.paidDate,
     this.payments = const [],
+    this.stockApplied = false,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -345,6 +359,7 @@ class Invoice {
       payments: ((m['payments'] ?? []) as List)
           .map((e) => Payment.fromMap(Map<String, dynamic>.from(e)))
           .toList(),
+      stockApplied: m['stockApplied'] ?? false,
       createdAt: dt(m['createdAt']),
     );
   }
@@ -366,11 +381,14 @@ class Invoice {
         'paidAmount': paidAmount,
         'paidDate': paidDate == null ? null : Timestamp.fromDate(paidDate!),
         'payments': payments.map((e) => e.toMap()).toList(),
+        'stockApplied': stockApplied,
         'total': total,
         'createdAt': Timestamp.fromDate(createdAt),
       };
 
-  Invoice copyWith({String? status}) => Invoice(
+  Invoice copyWith(
+          {String? status, List<InvoiceItem>? items, bool? stockApplied}) =>
+      Invoice(
         id: id,
         number: number,
         clientId: clientId,
@@ -379,7 +397,7 @@ class Invoice {
         clientAddress: clientAddress,
         date: date,
         dueDate: dueDate,
-        items: items,
+        items: items ?? this.items,
         discount: discount,
         discountIsPercent: discountIsPercent,
         taxRate: taxRate,
@@ -388,6 +406,66 @@ class Invoice {
         paidAmount: paidAmount,
         paidDate: paidDate,
         payments: payments,
+        stockApplied: stockApplied ?? this.stockApplied,
         createdAt: createdAt,
       );
+}
+
+
+class PurchaseItem {
+  final String productId, name;
+  final double qty, cost;
+  const PurchaseItem(this.name, this.qty, this.cost, [this.productId = '']);
+  double get total => qty * cost;
+  factory PurchaseItem.fromMap(Map<String, dynamic> m) => PurchaseItem(
+      m['name'] ?? '', toD(m['qty']), toD(m['cost']), '${m['productId'] ?? ''}');
+  Map<String, dynamic> toMap() =>
+      {'name': name, 'qty': qty, 'cost': cost, 'productId': productId};
+}
+
+/// فاتورة شراء من مورّد: بتزوّد المخزن وبتتحسب تكلفة.
+class Purchase {
+  final String id, supplier, notes;
+  final DateTime date, createdAt;
+  final List<PurchaseItem> items;
+  final double paidAmount;
+  Purchase({
+    this.id = '',
+    this.supplier = '',
+    this.notes = '',
+    required this.date,
+    required this.items,
+    this.paidAmount = 0,
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
+
+  double get total => items.fold(0.0, (a, i) => a + i.total);
+  double get remaining =>
+      (total - paidAmount).clamp(0, double.infinity).toDouble();
+
+  factory Purchase.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data() ?? {};
+    DateTime dt(dynamic v) => v is Timestamp ? v.toDate() : DateTime.now();
+    return Purchase(
+      id: d.id,
+      supplier: m['supplier'] ?? '',
+      notes: m['notes'] ?? '',
+      date: dt(m['date']),
+      items: ((m['items'] ?? []) as List)
+          .map((e) => PurchaseItem.fromMap(Map<String, dynamic>.from(e)))
+          .toList(),
+      paidAmount: toD(m['paidAmount']),
+      createdAt: dt(m['createdAt']),
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'supplier': supplier,
+        'notes': notes,
+        'date': Timestamp.fromDate(date),
+        'items': items.map((e) => e.toMap()).toList(),
+        'paidAmount': paidAmount,
+        'total': total,
+        'createdAt': Timestamp.fromDate(createdAt),
+      };
 }

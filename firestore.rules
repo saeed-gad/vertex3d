@@ -32,9 +32,20 @@ service cloud.firestore {
     match /users/{uid}/products/{id} {
       allow read, delete: if owner(uid);
       allow create, update: if owner(uid)
-        && request.resource.data.keys().hasOnly(['name','price','code','stock'])
+        && request.resource.data.keys().hasOnly(['name','price','code','stock','cost'])
         && request.resource.data.get('code', '').size() <= 50
         && request.resource.data.get('name', '').size() <= 200;
+    }
+
+    // فواتير الشراء
+    match /users/{uid}/purchases/{id} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly([
+          'supplier','notes','date','items','paidAmount','total','createdAt'])
+        && request.resource.data.get('items', []).size() <= 300
+        && request.resource.data.get('supplier', '').size() <= 200
+        && request.resource.data.get('notes', '').size() <= 5000;
     }
 
     // الفواتير
@@ -44,7 +55,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'number','clientId','clientName','clientPhone','clientAddress','date',
           'dueDate','items','discount','discountIsPercent','taxRate','notes','status','paidAmount',
-          'paidDate','payments','total','createdAt'])
+          'paidDate','payments','stockApplied','total','createdAt'])
         && request.resource.data.get('payments', []).size() <= 200
         && request.resource.data.get('items', []).size() <= 300
         && request.resource.data.get('notes', '').size() <= 5000;

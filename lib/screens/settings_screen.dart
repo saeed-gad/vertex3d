@@ -10,6 +10,7 @@ import '../widgets/logo_picker.dart';
 import '../widgets/update_card.dart';
 import '../services/app_lock.dart';
 import 'products_screen.dart';
+import 'purchases_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -170,6 +171,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing: const Icon(Icons.arrow_forward_ios, size: 16),
               onTap: () => Navigator.push(context,
                   MaterialPageRoute(builder: (_) => const ProductsScreen())),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SectionCard(
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.shopping_cart_outlined),
+              title: Text(tr('purchases'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: Text(tr('purchasesSub'), style: const TextStyle(fontSize: 12)),
+              trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const PurchasesScreen())),
             ),
           ),
 
